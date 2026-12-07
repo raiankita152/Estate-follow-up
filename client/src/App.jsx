@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   House,
   Users,
@@ -9,6 +9,8 @@ import {
 } from "lucide-react";
 
 import AddCustomer from "./components/AddCustomer";
+
+const API_URL = "http://localhost:5000/api";
 
 const navigation = [
   { id: "home", label: "Home", icon: House },
@@ -21,6 +23,7 @@ function App() {
   const [activePage, setActivePage] = useState("home");
   const [showForm, setShowForm] = useState(false);
   const [customers, setCustomers] = useState([]);
+  const [isLoading, setIsLoading] = useState(true);
 
   const pageTitles = {
     home: "Dashboard",
@@ -29,12 +32,53 @@ function App() {
     settings: "Settings",
   };
 
-  function handleSaveCustomer(customer) {
-    setCustomers((current) => [
-      ...current,
-      { ...customer, id: Date.now() },
-    ]);
-    setShowForm(false);
+  // Load customers from the backend when the app opens
+  useEffect(() => {
+    async function loadCustomers() {
+      try {
+        const response = await fetch(`${API_URL}/customers`);
+
+        if (!response.ok) {
+          throw new Error("Could not load customers");
+        }
+
+        const data = await response.json();
+        setCustomers(data.customers);
+      } catch (error) {
+        console.error("Error loading customers:", error);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+
+    loadCustomers();
+  }, []);
+
+  // Send a new customer to the backend
+  async function handleSaveCustomer(customer) {
+    try {
+      const response = await fetch(`${API_URL}/customers`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(customer),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Could not save customer");
+      }
+
+      setCustomers((current) => [...current, data.customer]);
+      setShowForm(false);
+    } catch (error) {
+      console.error("Error saving customer:", error);
+      alert(
+        "Could not save customer. Make sure the backend server is running."
+      );
+    }
   }
 
   return (
@@ -111,7 +155,11 @@ function App() {
               </div>
             )}
 
-            {customers.length === 0 ? (
+            {isLoading ? (
+              <p className="rounded-xl bg-white p-6 text-sm text-slate-500">
+                Loading customers...
+              </p>
+            ) : customers.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-300 bg-white p-8 text-center">
                 <p className="font-medium text-slate-700">
                   No customers added yet
