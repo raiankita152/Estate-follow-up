@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 
 const initialForm = {
@@ -11,13 +12,18 @@ const initialForm = {
 
 export default function AddCustomer({ onSave, onCancel }) {
   const [form, setForm] = useState(initialForm);
+  const [isSaving, setIsSaving] = useState(false);
 
   function handleChange(event) {
     const { name, value } = event.target;
-    setForm((current) => ({ ...current, [name]: value }));
+
+    setForm((current) => ({
+      ...current,
+      [name]: value,
+    }));
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
 
     if (!form.name.trim() || !form.phone.trim()) {
@@ -25,14 +31,30 @@ export default function AddCustomer({ onSave, onCancel }) {
       return;
     }
 
-    onSave?.(form);
-    setForm(initialForm);
+    try {
+      setIsSaving(true);
+
+      // Wait until the backend confirms that the customer was saved.
+      const saved = await onSave?.(form);
+
+      // Reset the form only after successful saving.
+      if (saved) {
+        setForm(initialForm);
+      }
+    } catch (error) {
+      console.error("Customer submission failed:", error);
+    } finally {
+      setIsSaving(false);
+    }
   }
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <div>
-        <label className="mb-1 block text-sm font-medium">Customer name *</label>
+        <label className="mb-1 block text-sm font-medium">
+          Customer name *
+        </label>
+
         <input
           name="name"
           value={form.name}
@@ -44,7 +66,10 @@ export default function AddCustomer({ onSave, onCancel }) {
       </div>
 
       <div>
-        <label className="mb-1 block text-sm font-medium">Phone number *</label>
+        <label className="mb-1 block text-sm font-medium">
+          Phone number *
+        </label>
+
         <input
           name="phone"
           type="tel"
@@ -57,7 +82,10 @@ export default function AddCustomer({ onSave, onCancel }) {
       </div>
 
       <div>
-        <label className="mb-1 block text-sm font-medium">Property type</label>
+        <label className="mb-1 block text-sm font-medium">
+          Property type
+        </label>
+
         <select
           name="propertyType"
           value={form.propertyType}
@@ -72,7 +100,10 @@ export default function AddCustomer({ onSave, onCancel }) {
       </div>
 
       <div>
-        <label className="mb-1 block text-sm font-medium">Preferred location</label>
+        <label className="mb-1 block text-sm font-medium">
+          Preferred location
+        </label>
+
         <input
           name="location"
           value={form.location}
@@ -83,7 +114,10 @@ export default function AddCustomer({ onSave, onCancel }) {
       </div>
 
       <div>
-        <label className="mb-1 block text-sm font-medium">Follow-up date</label>
+        <label className="mb-1 block text-sm font-medium">
+          Follow-up date
+        </label>
+
         <input
           name="followUpDate"
           type="date"
@@ -94,7 +128,10 @@ export default function AddCustomer({ onSave, onCancel }) {
       </div>
 
       <div>
-        <label className="mb-1 block text-sm font-medium">Notes</label>
+        <label className="mb-1 block text-sm font-medium">
+          Notes
+        </label>
+
         <textarea
           name="notes"
           value={form.notes}
@@ -108,15 +145,17 @@ export default function AddCustomer({ onSave, onCancel }) {
       <div className="flex gap-3">
         <button
           type="submit"
-          className="rounded-lg bg-blue-700 px-4 py-2 text-white"
+          disabled={isSaving}
+          className="rounded-lg bg-blue-700 px-4 py-2 text-white disabled:cursor-not-allowed disabled:opacity-60"
         >
-          Save customer
+          {isSaving ? "Saving..." : "Save customer"}
         </button>
 
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-lg border border-slate-300 px-4 py-2"
+          disabled={isSaving}
+          className="rounded-lg border border-slate-300 px-4 py-2 disabled:opacity-60"
         >
           Cancel
         </button>
