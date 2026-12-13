@@ -90,6 +90,71 @@ function App() {
     }
   }
 
+
+async function handleRescheduleFollowUp(customer, followUpDate, followUpTime) {
+  try {
+    const customerId = customer.id || customer._id;
+
+    const response = await fetch(
+      `${API_URL}/customers/${customerId}/follow-up`,
+      {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ followUpDate, followUpTime }),
+      }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || "Could not reschedule follow-up.");
+    }
+
+    setCustomers((current) =>
+      current.map((item) =>
+        (item.id || item._id) === customerId ? data.customer : item
+      )
+    );
+
+    return true;
+  } catch (error) {
+    console.error("Rescheduling error:", error);
+    alert(error.message || "Could not reschedule follow-up.");
+    return false;
+  }
+}
+
+async function handleCompleteFollowUp(customer) {
+  try {
+    const customerId = customer.id || customer._id;
+
+    const response = await fetch(
+      `${API_URL}/customers/${customerId}/complete`,
+      { method: "PATCH" }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.message || "Could not complete follow-up.");
+    }
+
+    setCustomers((current) =>
+      current.map((item) =>
+        (item.id || item._id) === customerId ? data.customer : item
+      )
+    );
+
+    return true;
+  } catch (error) {
+    console.error("Completion error:", error);
+    alert(error.message || "Could not mark follow-up completed.");
+    return false;
+  }
+}
+
   function handleViewCustomer(customer) {
     setSelectedCustomer(customer);
     setActivePage("customer-details");
@@ -185,6 +250,7 @@ function App() {
             todayCustomers={todayCustomers}
             overdueCustomers={overdueCustomers}
             upcomingCustomers={upcomingCustomers}
+            completedCustomers={completedCustomers}
             isLoading={isLoading}
           />
         )}
