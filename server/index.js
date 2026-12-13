@@ -58,6 +58,10 @@ const customerSchema = new mongoose.Schema(
 // Customer Model
 const Customer = mongoose.model("Customer", customerSchema);
 
+app.get("/", (req, res) => {
+  res.send("EstateFollow Backend is Running!");
+});
+
 // Health Check
 app.get("/api/health", (req, res) => {
   res.json({

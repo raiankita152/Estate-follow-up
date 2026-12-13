@@ -96,6 +96,7 @@ export default function AddCustomer({ onSave, onCancel }) {
           <option value="Residential">Residential</option>
           <option value="Commercial">Commercial</option>
           <option value="Plot">Plot</option>
+          <option value="Studio Apartment">Studio Apartment</option>
         </select>
       </div>
 
