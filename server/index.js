@@ -1,11 +1,13 @@
+
 const dns = require("node:dns");
 
-dns.setServers(["8.8.8.8", "1.1.1.1"]);
 
+dns.setServers(["8.8.8.8", "1.1.1.1"]);
 
 const express = require("express");
 const cors = require("cors");
 const mongoose = require("mongoose");
+const cookieParser = require("cookie-parser");
 require("dotenv").config();
 
 const app = express();
@@ -14,6 +16,9 @@ const PORT = process.env.PORT || 5000;
 // Middleware
 app.use(cors());
 app.use(express.json());
+app.use(cookieParser());
+
+app.use("/api/auth", require("./routes/googleAuth"));
 
 // Customer Schema
 const customerSchema = new mongoose.Schema(
@@ -23,28 +28,36 @@ const customerSchema = new mongoose.Schema(
       required: true,
       trim: true,
     },
-
     phone: {
       type: String,
       required: true,
       trim: true,
     },
-
     propertyType: {
       type: String,
       default: "",
     },
-
     location: {
       type: String,
       default: "",
     },
-
     followUpDate: {
       type: String,
       default: "",
     },
-
+    followUpTime: {
+      type: String,
+      default: "",
+    },
+    followUpStatus: {
+      type: String,
+      enum: ["pending", "completed"],
+      default: "pending",
+    },
+    completedAt: {
+      type: Date,
+      default: null,
+    },
     notes: {
       type: String,
       default: "",
@@ -55,9 +68,17 @@ const customerSchema = new mongoose.Schema(
   }
 );
 
-// Customer Model
 const Customer = mongoose.model("Customer", customerSchema);
 
+// Helper: format customer response
+function formatCustomer(customer) {
+  return {
+    ...customer.toObject(),
+    id: customer._id.toString(),
+  };
+}
+
+// Home route
 app.get("/", (req, res) => {
   res.send("EstateFollow Backend is Running!");
 });
@@ -81,10 +102,7 @@ app.get("/api/customers", async (req, res) => {
 
     res.json({
       success: true,
-      customers: customers.map((customer) => ({
-        ...customer.toObject(),
-        id: customer._id.toString(),
-      })),
+      customers: customers.map(formatCustomer),
     });
   } catch (error) {
     console.error("Error fetching customers:", error);
@@ -105,10 +123,10 @@ app.post("/api/customers", async (req, res) => {
       propertyType,
       location,
       followUpDate,
+      followUpTime,
       notes,
     } = req.body;
 
-    // Validate required fields
     if (
       typeof name !== "string" ||
       !name.trim() ||
@@ -121,23 +139,20 @@ app.post("/api/customers", async (req, res) => {
       });
     }
 
-    // Create new customer
     const newCustomer = await Customer.create({
       name: name.trim(),
       phone: phone.trim(),
       propertyType: propertyType || "",
       location: location || "",
       followUpDate: followUpDate || "",
+      followUpTime: followUpTime || "",
       notes: notes || "",
     });
 
     res.status(201).json({
       success: true,
       message: "Customer added successfully",
-      customer: {
-        ...newCustomer.toObject(),
-        id: newCustomer._id.toString(),
-      },
+      customer: formatCustomer(newCustomer),
     });
   } catch (error) {
     console.error("Error adding customer:", error);
@@ -145,6 +160,135 @@ app.post("/api/customers", async (req, res) => {
     res.status(500).json({
       success: false,
       message: "Failed to add customer",
+    });
+  }
+});
+
+// Reschedule or edit a follow-up
+app.patch("/api/customers/:id/follow-up", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { followUpDate, followUpTime = "" } = req.body;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid customer ID",
+      });
+    }
+
+    if (
+      typeof followUpDate !== "string" ||
+      typeof followUpTime !== "string"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Follow-up date and time must be strings",
+      });
+    }
+
+    if (
+      followUpDate &&
+      !/^\d{4}-\d{2}-\d{2}$/.test(followUpDate)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid follow-up date format",
+      });
+    }
+
+    if (
+      followUpTime &&
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(followUpTime)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid follow-up time format",
+      });
+    }
+
+    const customer = await Customer.findByIdAndUpdate(
+      id,
+      {
+        $set: {
+          followUpDate,
+          followUpTime,
+          followUpStatus: "pending",
+          completedAt: null,
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      }
+    );
+
+    if (!customer) {
+      return res.status(404).json({
+        success: false,
+        message: "Customer not found",
+      });
+    }
+
+    res.json({
+      success: true,
+      message: "Follow-up rescheduled successfully",
+      customer: formatCustomer(customer),
+    });
+  } catch (error) {
+    console.error("Error rescheduling follow-up:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to reschedule follow-up",
+    });
+  }
+});
+
+// Mark a follow-up as completed
+app.patch("/api/customers/:id/complete", async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid customer ID",
+      });
+    }
+
+    const customer = await Customer.findByIdAndUpdate(
+      id,
+      {
+        $set: {
+          followUpStatus: "completed",
+          completedAt: new Date(),
+        },
+      },
+      {
+        new: true,
+        runValidators: true,
+      }
+    );
+
+    if (!customer) {
+      return res.status(404).json({
+        success: false,
+        message: "Customer not found",
+      });
+    }
+
+    res.json({
+      success: true,
+      message: "Follow-up marked as completed",
+      customer: formatCustomer(customer),
+    });
+  } catch (error) {
+    console.error("Error completing follow-up:", error);
+
+    res.status(500).json({
+      success: false,
+      message: "Failed to complete follow-up",
     });
   }
 });
