@@ -8,6 +8,9 @@ const express = require("express");
 const cors = require("cors");
 const mongoose = require("mongoose");
 const cookieParser = require("cookie-parser");
+const {
+  createCalendarEvent,
+} = require("./services/googleCalendar");
 require("dotenv").config();
 
 const app = express();
@@ -118,7 +121,8 @@ app.get("/api/customers", async (req, res) => {
   }
 });
 
-// Add a Customer
+
+// Add a Customer and create Google Calendar event
 app.post("/api/customers", async (req, res) => {
   try {
     const {
@@ -131,6 +135,7 @@ app.post("/api/customers", async (req, res) => {
       notes,
     } = req.body;
 
+    // Validate required fields
     if (
       typeof name !== "string" ||
       !name.trim() ||
@@ -143,6 +148,31 @@ app.post("/api/customers", async (req, res) => {
       });
     }
 
+    // Validate date format
+    if (
+      followUpDate &&
+      (typeof followUpDate !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(followUpDate))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid follow-up date format",
+      });
+    }
+
+    // Validate time format
+    if (
+      followUpTime &&
+      (typeof followUpTime !== "string" ||
+        !/^([01]\d|2[0-3]):[0-5]\d$/.test(followUpTime))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid follow-up time format",
+      });
+    }
+
+    // Save customer in MongoDB first
     const newCustomer = await Customer.create({
       name: name.trim(),
       phone: phone.trim(),
@@ -153,10 +183,36 @@ app.post("/api/customers", async (req, res) => {
       notes: notes || "",
     });
 
+    let calendarEventCreated = false;
+    let calendarMessage = "No follow-up date and time provided";
+
+    // Create Google Calendar event only when both date and time exist
+    if (followUpDate && followUpTime) {
+      try {
+        const eventId = await createCalendarEvent(newCustomer);
+
+        newCustomer.googleCalendarEventId = eventId;
+        await newCustomer.save();
+
+        calendarEventCreated = true;
+        calendarMessage = "Google Calendar event created successfully";
+      } catch (calendarError) {
+        console.error(
+          "Google Calendar event creation failed:",
+          calendarError.message
+        );
+
+        calendarMessage =
+          "Customer saved, but Google Calendar event could not be created";
+      }
+    }
+
     res.status(201).json({
       success: true,
       message: "Customer added successfully",
       customer: formatCustomer(newCustomer),
+      calendarEventCreated,
+      calendarMessage,
     });
   } catch (error) {
     console.error("Error adding customer:", error);
@@ -167,6 +223,7 @@ app.post("/api/customers", async (req, res) => {
     });
   }
 });
+
 
 // Reschedule or edit a follow-up
 app.patch("/api/customers/:id/follow-up", async (req, res) => {
