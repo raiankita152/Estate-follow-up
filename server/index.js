@@ -10,6 +10,8 @@ const mongoose = require("mongoose");
 const cookieParser = require("cookie-parser");
 const {
   createCalendarEvent,
+  updateCalendarEvent,
+  deleteCalendarEvent,
 } = require("./services/googleCalendar");
 require("dotenv").config();
 
@@ -225,12 +227,14 @@ app.post("/api/customers", async (req, res) => {
 });
 
 
-// Reschedule or edit a follow-up
+
+// Reschedule or edit a follow-up and sync Google Calendar
 app.patch("/api/customers/:id/follow-up", async (req, res) => {
   try {
     const { id } = req.params;
     const { followUpDate, followUpTime = "" } = req.body;
 
+    // Validate customer ID
     if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({
         success: false,
@@ -238,6 +242,7 @@ app.patch("/api/customers/:id/follow-up", async (req, res) => {
       });
     }
 
+    // Validate date and time types
     if (
       typeof followUpDate !== "string" ||
       typeof followUpTime !== "string"
@@ -248,6 +253,7 @@ app.patch("/api/customers/:id/follow-up", async (req, res) => {
       });
     }
 
+    // Validate date format
     if (
       followUpDate &&
       !/^\d{4}-\d{2}-\d{2}$/.test(followUpDate)
@@ -258,6 +264,7 @@ app.patch("/api/customers/:id/follow-up", async (req, res) => {
       });
     }
 
+    // Validate time format
     if (
       followUpTime &&
       !/^([01]\d|2[0-3]):[0-5]\d$/.test(followUpTime)
@@ -268,21 +275,8 @@ app.patch("/api/customers/:id/follow-up", async (req, res) => {
       });
     }
 
-    const customer = await Customer.findByIdAndUpdate(
-      id,
-      {
-        $set: {
-          followUpDate,
-          followUpTime,
-          followUpStatus: "pending",
-          completedAt: null,
-        },
-      },
-      {
-        new: true,
-        runValidators: true,
-      }
-    );
+    // Find existing customer
+    const customer = await Customer.findById(id);
 
     if (!customer) {
       return res.status(404).json({
@@ -291,10 +285,78 @@ app.patch("/api/customers/:id/follow-up", async (req, res) => {
       });
     }
 
+    const previousEventId = customer.googleCalendarEventId;
+
+    // Update follow-up details
+    customer.followUpDate = followUpDate;
+    customer.followUpTime = followUpTime;
+    customer.followUpStatus = "pending";
+    customer.completedAt = null;
+
+    // If both date and time are available, sync Calendar
+    if (followUpDate && followUpTime) {
+      if (previousEventId) {
+        try {
+          await updateCalendarEvent(
+            previousEventId,
+            customer
+          );
+        } catch (error) {
+          console.error(
+            "Google Calendar update failed:",
+            error.message
+          );
+
+          return res.status(502).json({
+            success: false,
+            message:
+              "Calendar event could not be updated. Customer follow-up was not changed.",
+          });
+        }
+      } else {
+        try {
+          const newEventId = await createCalendarEvent(customer);
+          customer.googleCalendarEventId = newEventId;
+        } catch (error) {
+          console.error(
+            "Google Calendar creation failed:",
+            error.message
+          );
+
+          return res.status(502).json({
+            success: false,
+            message:
+              "Calendar event could not be created. Customer follow-up was not changed.",
+          });
+        }
+      }
+    } else if (previousEventId) {
+      // No complete date/time: remove existing Calendar event
+      try {
+        await deleteCalendarEvent(previousEventId);
+        customer.googleCalendarEventId = "";
+      } catch (error) {
+        console.error(
+          "Google Calendar deletion failed:",
+          error.message
+        );
+
+        return res.status(502).json({
+          success: false,
+          message:
+            "Calendar event could not be deleted. Customer follow-up was not changed.",
+        });
+      }
+    }
+
+    // Save updated customer
+    await customer.save();
+
     res.json({
       success: true,
       message: "Follow-up rescheduled successfully",
       customer: formatCustomer(customer),
+      calendarEventId: customer.googleCalendarEventId,
     });
   } catch (error) {
     console.error("Error rescheduling follow-up:", error);
