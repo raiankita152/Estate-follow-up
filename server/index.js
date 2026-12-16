@@ -58,6 +58,10 @@ const customerSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    googleCalendarEventId: {
+  type: String,
+  default: "",
+},
     notes: {
       type: String,
       default: "",
