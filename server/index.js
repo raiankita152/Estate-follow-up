@@ -368,7 +368,7 @@ app.patch("/api/customers/:id/follow-up", async (req, res) => {
   }
 });
 
-// Mark a follow-up as completed
+// Mark follow-up as completed and remove pending Calendar event
 app.patch("/api/customers/:id/complete", async (req, res) => {
   try {
     const { id } = req.params;
@@ -380,19 +380,7 @@ app.patch("/api/customers/:id/complete", async (req, res) => {
       });
     }
 
-    const customer = await Customer.findByIdAndUpdate(
-      id,
-      {
-        $set: {
-          followUpStatus: "completed",
-          completedAt: new Date(),
-        },
-      },
-      {
-        new: true,
-        runValidators: true,
-      }
-    );
+    const customer = await Customer.findById(id);
 
     if (!customer) {
       return res.status(404).json({
@@ -401,10 +389,39 @@ app.patch("/api/customers/:id/complete", async (req, res) => {
       });
     }
 
+    // Delete the pending Google Calendar event first
+    if (customer.googleCalendarEventId) {
+      try {
+        await deleteCalendarEvent(
+          customer.googleCalendarEventId
+        );
+
+        customer.googleCalendarEventId = "";
+      } catch (calendarError) {
+        console.error(
+          "Google Calendar deletion failed:",
+          calendarError.message
+        );
+
+        return res.status(502).json({
+          success: false,
+          message:
+            "Could not remove the Google Calendar event. Follow-up was not marked completed.",
+        });
+      }
+    }
+
+    // Update customer status
+    customer.followUpStatus = "completed";
+    customer.completedAt = new Date();
+
+    await customer.save();
+
     res.json({
       success: true,
       message: "Follow-up marked as completed",
       customer: formatCustomer(customer),
+      calendarEventDeleted: true,
     });
   } catch (error) {
     console.error("Error completing follow-up:", error);
@@ -415,6 +432,7 @@ app.patch("/api/customers/:id/complete", async (req, res) => {
     });
   }
 });
+
 
 // Connect MongoDB and Start Server
 const startServer = async () => {
