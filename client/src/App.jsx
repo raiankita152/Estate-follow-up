@@ -3,7 +3,7 @@ import {
   House,
   Users,
   CalendarDays,
-  Settings,
+  SettingsIcon,
 } from "lucide-react";
 
 import Dashboard from "./components/dashboard/Dashboard";
@@ -14,6 +14,7 @@ import Placeholder from "./components/common/Placeholder";
 import TopHeader from "./components/layout/TopHeader";
 import Navigation from "./components/layout/Navigation";
 import { getTodayDate } from "./utils/date";
+import Settings from "./components/Settings";
 
 const API_URL = "http://localhost:5000/api";
 
@@ -21,7 +22,7 @@ const navigation = [
   { id: "home", label: "Home", icon: House },
   { id: "customers", label: "Customers", icon: Users },
   { id: "reminders", label: "Reminders", icon: CalendarDays },
-  { id: "settings", label: "Settings", icon: Settings },
+  { id: "settings", label: "Settings", icon: SettingsIcon },
 ];
 
 const pageTitles = {
@@ -173,6 +174,14 @@ async function handleCompleteFollowUp(customer) {
 
   const today = getTodayDate();
 
+  const pendingCustomers = customers.filter(
+  (customer) => customer.followUpStatus !== "completed"
+);
+
+const completedCustomers = customers.filter(
+  (customer) => customer.followUpStatus === "completed"
+);
+
   const todayCustomers = customers.filter(
     (customer) => customer.followUpDate === today
   );
@@ -255,12 +264,7 @@ async function handleCompleteFollowUp(customer) {
           />
         )}
 
-        {activePage === "settings" && (
-          <Placeholder
-            title="Settings"
-            description="Manage your account and Google Calendar connection."
-          />
-        )}
+{activePage === "settings" && <Settings />}
       </main>
 
       <Navigation
