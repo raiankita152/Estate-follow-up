@@ -254,15 +254,19 @@ const completedCustomers = customers.filter(
           />
         )}
 
-        {activePage === "reminders" && (
-          <Reminders
-            todayCustomers={todayCustomers}
-            overdueCustomers={overdueCustomers}
-            upcomingCustomers={upcomingCustomers}
-            completedCustomers={completedCustomers}
-            isLoading={isLoading}
-          />
-        )}
+       
+{activePage === "reminders" && (
+  <Reminders
+    todayCustomers={todayCustomers}
+    overdueCustomers={overdueCustomers}
+    upcomingCustomers={upcomingCustomers}
+    completedCustomers={completedCustomers}
+    isLoading={isLoading}
+    onReschedule={handleRescheduleFollowUp}
+    onComplete={handleCompleteFollowUp}
+  />
+)}
+
 
 {activePage === "settings" && <Settings />}
       </main>
