@@ -102,14 +102,22 @@ function buildEvent(customer) {
     },
 
     reminders: {
-      useDefault: false,
-      overrides: [
-        {
-          method: "popup",
-          minutes: 10,
-        },
-      ],
+  useDefault: false,
+  overrides: [
+    {
+      method: "email",
+      minutes: 1440, // 24 hours before
     },
+    {
+      method: "popup",
+      minutes: 30, // 30 minutes before
+    },
+    {
+      method: "popup",
+      minutes: 10, // 10 minutes before
+    },
+  ],
+},
   };
 }
 
