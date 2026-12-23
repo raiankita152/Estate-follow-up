@@ -23,7 +23,9 @@ function Settings() {
       setIsLoading(true);
       setError("");
 
-      const response = await fetch(`${API_URL}/auth/google/status`);
+const response = await fetch(`${API_URL}/auth/google/status`, {
+  credentials: "include",
+});
       const data = await response.json();
 
       if (!response.ok) {
@@ -70,11 +72,10 @@ function Settings() {
       setError("");
       setMessage("");
 
-      const response = await fetch(
-        `${API_URL}/auth/google/disconnect`,
-        { method: "POST" }
-      );
-
+  const response = await fetch(`${API_URL}/auth/google/disconnect`, {
+     method: "POST",
+     credentials: "include",
+});
       const data = await response.json();
 
       if (!response.ok) {

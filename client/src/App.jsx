@@ -1,20 +1,22 @@
+
 import { useEffect, useState } from "react";
 import {
   House,
   Users,
   CalendarDays,
   SettingsIcon,
+  LogOut,
 } from "lucide-react";
 
 import Dashboard from "./components/dashboard/Dashboard";
 import CustomerManagement from "./components/customers/CustomerManagement";
 import CustomerDetails from "./components/customers/CustomerDetails";
 import Reminders from "./components/reminders/Reminders";
-import Placeholder from "./components/common/Placeholder";
 import TopHeader from "./components/layout/TopHeader";
 import Navigation from "./components/layout/Navigation";
-import { getTodayDate } from "./utils/date";
 import Settings from "./components/Settings";
+import Auth from "./components/Auth";
+import { getTodayDate } from "./utils/date";
 
 const API_URL = "http://localhost:5000/api";
 
@@ -36,40 +38,102 @@ const pageTitles = {
 function App() {
   const [activePage, setActivePage] = useState("home");
   const [customers, setCustomers] = useState([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(false);
+  const [authUser, setAuthUser] = useState(null);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState(null);
 
+  // Fetch customers using the logged-in employee's cookie.
   async function loadCustomers() {
     try {
+      setIsLoading(true);
       setLoadError("");
 
-      const response = await fetch(`${API_URL}/customers`);
-
-      if (!response.ok) {
-        throw new Error("Could not load customers.");
-      }
+      const response = await fetch(`${API_URL}/customers`, {
+        credentials: "include",
+      });
 
       const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Could not load customers.");
+      }
+
       setCustomers(data.customers || []);
     } catch (error) {
       console.error("Error loading customers:", error);
-      setLoadError(
-        "Unable to load customers. Please check your backend connection."
-      );
+      setLoadError(error.message || "Unable to load customers.");
     } finally {
       setIsLoading(false);
     }
   }
 
+  // Check whether the employee already has a valid login session.
   useEffect(() => {
-    loadCustomers();
+    async function checkAuth() {
+      try {
+        const response = await fetch(`${API_URL}/auth/me`, {
+          credentials: "include",
+        });
+
+        if (!response.ok) {
+          setAuthUser(null);
+          return;
+        }
+
+        const data = await response.json();
+
+        setAuthUser(data.user);
+        await loadCustomers();
+      } catch (error) {
+        console.error("Authentication check failed:", error);
+        setAuthUser(null);
+      } finally {
+        setIsCheckingAuth(false);
+      }
+    }
+
+    checkAuth();
   }, []);
 
+  // Called after successful login or registration.
+  async function handleLogin(user) {
+    setAuthUser(user);
+    setActivePage("home");
+    setCustomers([]);
+    await loadCustomers();
+  }
+
+  // Logout employee.
+  async function handleLogout() {
+    try {
+      const response = await fetch(`${API_URL}/auth/logout`, {
+        method: "POST",
+        credentials: "include",
+      });
+
+      if (!response.ok) {
+        throw new Error("Could not log out.");
+      }
+
+      setAuthUser(null);
+      setCustomers([]);
+      setSelectedCustomer(null);
+      setActivePage("home");
+      setLoadError("");
+    } catch (error) {
+      console.error("Logout error:", error);
+      alert(error.message || "Logout failed.");
+    }
+  }
+
+  // Add customer.
   async function handleSaveCustomer(customer) {
     try {
       const response = await fetch(`${API_URL}/customers`, {
         method: "POST",
+        credentials: "include",
         headers: {
           "Content-Type": "application/json",
         },
@@ -91,70 +155,79 @@ function App() {
     }
   }
 
+  // Reschedule follow-up.
+  async function handleRescheduleFollowUp(
+    customer,
+    followUpDate,
+    followUpTime
+  ) {
+    try {
+      const customerId = customer.id || customer._id;
 
-async function handleRescheduleFollowUp(customer, followUpDate, followUpTime) {
-  try {
-    const customerId = customer.id || customer._id;
+      const response = await fetch(
+        `${API_URL}/customers/${customerId}/follow-up`,
+        {
+          method: "PATCH",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ followUpDate, followUpTime }),
+        }
+      );
 
-    const response = await fetch(
-      `${API_URL}/customers/${customerId}/follow-up`,
-      {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ followUpDate, followUpTime }),
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Could not reschedule follow-up.");
       }
-    );
 
-    const data = await response.json();
+      setCustomers((current) =>
+        current.map((item) =>
+          (item.id || item._id) === customerId ? data.customer : item
+        )
+      );
 
-    if (!response.ok) {
-      throw new Error(data.message || "Could not reschedule follow-up.");
+      return true;
+    } catch (error) {
+      console.error("Rescheduling error:", error);
+      alert(error.message || "Could not reschedule follow-up.");
+      return false;
     }
-
-    setCustomers((current) =>
-      current.map((item) =>
-        (item.id || item._id) === customerId ? data.customer : item
-      )
-    );
-
-    return true;
-  } catch (error) {
-    console.error("Rescheduling error:", error);
-    alert(error.message || "Could not reschedule follow-up.");
-    return false;
   }
-}
 
-async function handleCompleteFollowUp(customer) {
-  try {
-    const customerId = customer.id || customer._id;
+  // Complete follow-up.
+  async function handleCompleteFollowUp(customer) {
+    try {
+      const customerId = customer.id || customer._id;
 
-    const response = await fetch(
-      `${API_URL}/customers/${customerId}/complete`,
-      { method: "PATCH" }
-    );
+      const response = await fetch(
+        `${API_URL}/customers/${customerId}/complete`,
+        {
+          method: "PATCH",
+          credentials: "include",
+        }
+      );
 
-    const data = await response.json();
+      const data = await response.json();
 
-    if (!response.ok) {
-      throw new Error(data.message || "Could not complete follow-up.");
+      if (!response.ok) {
+        throw new Error(data.message || "Could not complete follow-up.");
+      }
+
+      setCustomers((current) =>
+        current.map((item) =>
+          (item.id || item._id) === customerId ? data.customer : item
+        )
+      );
+
+      return true;
+    } catch (error) {
+      console.error("Completion error:", error);
+      alert(error.message || "Could not mark follow-up completed.");
+      return false;
     }
-
-    setCustomers((current) =>
-      current.map((item) =>
-        (item.id || item._id) === customerId ? data.customer : item
-      )
-    );
-
-    return true;
-  } catch (error) {
-    console.error("Completion error:", error);
-    alert(error.message || "Could not mark follow-up completed.");
-    return false;
   }
-}
 
   function handleViewCustomer(customer) {
     setSelectedCustomer(customer);
@@ -168,19 +241,29 @@ async function handleCompleteFollowUp(customer) {
 
   function handleAddCustomer() {
     setActivePage("customers");
-    // The CustomerManagement component opens its form when its Add button is clicked.
-    // This top-bar action navigates to the Customers page.
+  }
+
+  // Show authentication check while checking the saved cookie.
+  if (isCheckingAuth) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50">
+        <p className="text-sm font-medium text-slate-500">
+          Checking your login session...
+        </p>
+      </div>
+    );
+  }
+
+  // Show Login/Register when employee is not authenticated.
+  if (!authUser) {
+    return <Auth onLogin={handleLogin} />;
   }
 
   const today = getTodayDate();
 
-  const pendingCustomers = customers.filter(
-  (customer) => customer.followUpStatus !== "completed"
-);
-
-const completedCustomers = customers.filter(
-  (customer) => customer.followUpStatus === "completed"
-);
+  const completedCustomers = customers.filter(
+    (customer) => customer.followUpStatus === "completed"
+  );
 
   const todayCustomers = customers.filter(
     (customer) => customer.followUpDate === today
@@ -188,13 +271,17 @@ const completedCustomers = customers.filter(
 
   const overdueCustomers = customers.filter(
     (customer) =>
-      customer.followUpDate && customer.followUpDate < today
+      customer.followUpDate &&
+      customer.followUpDate < today &&
+      customer.followUpStatus !== "completed"
   );
 
   const upcomingCustomers = customers
     .filter(
       (customer) =>
-        customer.followUpDate && customer.followUpDate > today
+        customer.followUpDate &&
+        customer.followUpDate > today &&
+        customer.followUpStatus !== "completed"
     )
     .sort((a, b) =>
       a.followUpDate.localeCompare(b.followUpDate)
@@ -205,18 +292,34 @@ const completedCustomers = customers.filter(
       <TopHeader onAddCustomer={handleAddCustomer} />
 
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 md:ml-64">
-        <div className="mb-6">
-          <p className="text-sm text-slate-500">
-            Real Estate Customer Management
-          </p>
-          <h2 className="mt-1 text-2xl font-bold text-slate-900">
-            {pageTitles[activePage]}
-          </h2>
+        <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-sm text-slate-500">
+              Real Estate Customer Management
+            </p>
+
+            <h2 className="mt-1 text-2xl font-bold text-slate-900">
+              {pageTitles[activePage]}
+            </h2>
+
+            <p className="mt-1 text-sm text-slate-500">
+              Logged in as {authUser.name} ({authUser.email})
+            </p>
+          </div>
+
+          <button
+            onClick={handleLogout}
+            className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+          >
+            <LogOut className="h-4 w-4" />
+            Logout
+          </button>
         </div>
 
         {loadError && (
           <div className="mb-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
             {loadError}
+
             <button
               onClick={loadCustomers}
               className="ml-2 font-semibold underline"
@@ -254,21 +357,19 @@ const completedCustomers = customers.filter(
           />
         )}
 
-       
-{activePage === "reminders" && (
-  <Reminders
-    todayCustomers={todayCustomers}
-    overdueCustomers={overdueCustomers}
-    upcomingCustomers={upcomingCustomers}
-    completedCustomers={completedCustomers}
-    isLoading={isLoading}
-    onReschedule={handleRescheduleFollowUp}
-    onComplete={handleCompleteFollowUp}
-  />
-)}
+        {activePage === "reminders" && (
+          <Reminders
+            todayCustomers={todayCustomers}
+            overdueCustomers={overdueCustomers}
+            upcomingCustomers={upcomingCustomers}
+            completedCustomers={completedCustomers}
+            isLoading={isLoading}
+            onReschedule={handleRescheduleFollowUp}
+            onComplete={handleCompleteFollowUp}
+          />
+        )}
 
-
-{activePage === "settings" && <Settings />}
+        {activePage === "settings" && <Settings />}
       </main>
 
       <Navigation
