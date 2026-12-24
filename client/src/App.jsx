@@ -1,3 +1,4 @@
+import API_URL from "./config/api";
 
 import { useEffect, useState } from "react";
 import {
@@ -18,7 +19,6 @@ import Settings from "./components/Settings";
 import Auth from "./components/Auth";
 import { getTodayDate } from "./utils/date";
 
-const API_URL = "http://localhost:5000/api";
 
 const navigation = [
   { id: "home", label: "Home", icon: House },
@@ -147,6 +147,9 @@ function App() {
       }
 
       setCustomers((current) => [data.customer, ...current]);
+      if (customer.followUpDate && customer.followUpTime && !data.calendarEventCreated) {
+        alert(data.calendarMessage || "Customer saved, but the Google Calendar event was not created.");
+      }
       return true;
     } catch (error) {
       console.error("Error saving customer:", error);
@@ -188,6 +191,9 @@ function App() {
         )
       );
 
+      if (data.calendarSynced === false) {
+        alert(data.calendarMessage || "Follow-up saved, but Google Calendar did not sync.");
+      }
       return true;
     } catch (error) {
       console.error("Rescheduling error:", error);
@@ -221,6 +227,9 @@ function App() {
         )
       );
 
+      if (data.calendarSynced === false) {
+        alert(data.calendarMessage || "Follow-up completed, but Google Calendar did not sync.");
+      }
       return true;
     } catch (error) {
       console.error("Completion error:", error);

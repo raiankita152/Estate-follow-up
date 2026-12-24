@@ -1,4 +1,6 @@
 
+import API_URL from "../config/api";
+
 import { useEffect, useState } from "react";
 import {
   CalendarDays,
@@ -9,7 +11,7 @@ import {
   Link2,
 } from "lucide-react";
 
-const API_URL = "http://localhost:5000/api";
+
 
 function Settings() {
   const [connection, setConnection] = useState(null);
@@ -23,9 +25,7 @@ function Settings() {
       setIsLoading(true);
       setError("");
 
-const response = await fetch(`${API_URL}/auth/google/status`, {
-  credentials: "include",
-});
+      const response = await fetch(`${API_URL}/auth/google/status`, { credentials: "include" });
       const data = await response.json();
 
       if (!response.ok) {
@@ -72,10 +72,11 @@ const response = await fetch(`${API_URL}/auth/google/status`, {
       setError("");
       setMessage("");
 
-  const response = await fetch(`${API_URL}/auth/google/disconnect`, {
-     method: "POST",
-     credentials: "include",
-});
+      const response = await fetch(
+        `${API_URL}/auth/google/disconnect`,
+        { method: "POST", credentials: "include" }
+      );
+
       const data = await response.json();
 
       if (!response.ok) {
