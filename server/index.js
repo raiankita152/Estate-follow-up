@@ -1,72 +1,203 @@
 
 const dns = require("node:dns");
 
-
 dns.setServers(["8.8.8.8", "1.1.1.1"]);
 
 const express = require("express");
 const cors = require("cors");
 const mongoose = require("mongoose");
 const cookieParser = require("cookie-parser");
+
 const {
   createCalendarEvent,
   updateCalendarEvent,
   deleteCalendarEvent,
 } = require("./services/googleCalendar");
+
 require("dotenv").config();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+const authMiddleware = require("./middleware/authMiddleware");
+
+// Allowed property types
+const ALLOWED_PROPERTY_TYPES = [
+  "Residential",
+  "Commercial",
+  "Plot Freehold",
+  "Plot Authority",
+  "Studio Apartment",
+];
+
+// Validation helpers
+
+function getTodayInIndia() {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Kolkata",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+
+  const values = {};
+
+  for (const part of parts) {
+    if (part.type !== "literal") {
+      values[part.type] = part.value;
+    }
+  }
+
+  return `${values.year}-${values.month}-${values.day}`;
+}
+
+function isValidDate(dateString) {
+  if (
+    typeof dateString !== "string" ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(dateString)
+  ) {
+    return false;
+  }
+
+  const [year, month, day] = dateString.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+
+  return (
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day
+  );
+}
+
+function validateFollowUp(date, time) {
+  if (typeof date !== "string" || !date.trim()) {
+    return "Follow-up date is required";
+  }
+
+  if (!isValidDate(date)) {
+    return "Please provide a valid follow-up date";
+  }
+
+  if (date < getTodayInIndia()) {
+    return "Follow-up date cannot be in the past";
+  }
+
+  if (
+    typeof time !== "string" ||
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)
+  ) {
+    return "Please provide a valid follow-up time";
+  }
+
+  return null;
+}
+
+function validateCustomerFields({
+  name,
+  phone,
+  propertyType,
+  location,
+  followUpDate,
+  followUpTime,
+}) {
+  if (typeof name !== "string" || !name.trim()) {
+    return "Customer name is required";
+  }
+
+  if (typeof phone !== "string" || !/^[6-9]\d{9}$/.test(phone.trim())) {
+    return "Please enter a valid 10-digit Indian mobile number";
+  }
+
+  if (
+    typeof propertyType !== "string" ||
+    !ALLOWED_PROPERTY_TYPES.includes(propertyType)
+  ) {
+    return "Please select a valid property type";
+  }
+
+  if (typeof location !== "string" || !location.trim()) {
+    return "Customer location is required";
+  }
+
+  return validateFollowUp(followUpDate, followUpTime);
+}
+
 // Middleware
-app.use(cors());
+app.use(
+  cors({
+    origin: process.env.FRONTEND_URL || "http://localhost:5173",
+    credentials: true,
+  })
+);
+
 app.use(express.json());
 app.use(cookieParser());
 
+// Authentication routes
+app.use("/api/auth", require("./routes/auth"));
 app.use("/api/auth", require("./routes/googleAuth"));
+
+// Protect all customer API routes
+app.use("/api/customers", authMiddleware);
 
 // Customer Schema
 const customerSchema = new mongoose.Schema(
   {
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      required: true,
+      index: true,
+    },
+
     name: {
       type: String,
       required: true,
       trim: true,
     },
+
     phone: {
       type: String,
       required: true,
       trim: true,
     },
+
     propertyType: {
       type: String,
       default: "",
     },
+
     location: {
       type: String,
       default: "",
     },
+
     followUpDate: {
       type: String,
       default: "",
     },
+
     followUpTime: {
       type: String,
       default: "",
     },
+
     followUpStatus: {
       type: String,
       enum: ["pending", "completed"],
       default: "pending",
     },
+
     completedAt: {
       type: Date,
       default: null,
     },
+
     googleCalendarEventId: {
-  type: String,
-  default: "",
-},
+      type: String,
+      default: "",
+    },
+
     notes: {
       type: String,
       default: "",
@@ -104,10 +235,12 @@ app.get("/api/health", (req, res) => {
   });
 });
 
-// Get All Customers
+// Get logged-in employee's customers
 app.get("/api/customers", async (req, res) => {
   try {
-    const customers = await Customer.find().sort({ createdAt: -1 });
+    const customers = await Customer.find({
+      userId: req.user.id,
+    }).sort({ createdAt: -1 });
 
     res.json({
       success: true,
@@ -123,8 +256,7 @@ app.get("/api/customers", async (req, res) => {
   }
 });
 
-
-// Add a Customer and create Google Calendar event
+// Add a customer
 app.post("/api/customers", async (req, res) => {
   try {
     const {
@@ -137,76 +269,59 @@ app.post("/api/customers", async (req, res) => {
       notes,
     } = req.body;
 
-    // Validate required fields
-    if (
-      typeof name !== "string" ||
-      !name.trim() ||
-      typeof phone !== "string" ||
-      !phone.trim()
-    ) {
+    const validationError = validateCustomerFields({
+      name,
+      phone,
+      propertyType,
+      location,
+      followUpDate,
+      followUpTime,
+    });
+
+    if (validationError) {
       return res.status(400).json({
         success: false,
-        message: "Customer name and phone number are required",
+        message: validationError,
       });
     }
 
-    // Validate date format
-    if (
-      followUpDate &&
-      (typeof followUpDate !== "string" ||
-        !/^\d{4}-\d{2}-\d{2}$/.test(followUpDate))
-    ) {
+    if (notes !== undefined && typeof notes !== "string") {
       return res.status(400).json({
         success: false,
-        message: "Invalid follow-up date format",
+        message: "Notes must be text",
       });
     }
 
-    // Validate time format
-    if (
-      followUpTime &&
-      (typeof followUpTime !== "string" ||
-        !/^([01]\d|2[0-3]):[0-5]\d$/.test(followUpTime))
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid follow-up time format",
-      });
-    }
-
-    // Save customer in MongoDB first
     const newCustomer = await Customer.create({
+      userId: req.user.id,
       name: name.trim(),
       phone: phone.trim(),
-      propertyType: propertyType || "",
-      location: location || "",
-      followUpDate: followUpDate || "",
-      followUpTime: followUpTime || "",
-      notes: notes || "",
+      propertyType,
+      location: location.trim(),
+      followUpDate,
+      followUpTime,
+      notes: notes?.trim() || "",
     });
 
     let calendarEventCreated = false;
-    let calendarMessage = "No follow-up date and time provided";
+    let calendarMessage = "Customer saved, but Calendar event was not created";
 
-    // Create Google Calendar event only when both date and time exist
-    if (followUpDate && followUpTime) {
-      try {
-        const eventId = await createCalendarEvent(newCustomer);
+    try {
+      const eventId = await createCalendarEvent(newCustomer, req.user.id);
 
-        newCustomer.googleCalendarEventId = eventId;
-        await newCustomer.save();
+      newCustomer.googleCalendarEventId = eventId;
+      await newCustomer.save();
 
-        calendarEventCreated = true;
-        calendarMessage = "Google Calendar event created successfully";
-      } catch (calendarError) {
-        console.error(
-          "Google Calendar event creation failed:",
-          calendarError.message
-        );
+      calendarEventCreated = true;
+      calendarMessage = "Google Calendar event created successfully";
+    } catch (calendarError) {
+      console.error(
+        "Google Calendar event creation failed:",
+        calendarError.message
+      );
 
-        calendarMessage =
-          "Customer saved, but Google Calendar event could not be created";
-      }
+      calendarMessage =
+        "Customer saved, but Google Calendar event could not be created";
     }
 
     res.status(201).json({
@@ -226,15 +341,12 @@ app.post("/api/customers", async (req, res) => {
   }
 });
 
-
-
-// Reschedule or edit a follow-up and sync Google Calendar
+// Reschedule follow-up
 app.patch("/api/customers/:id/follow-up", async (req, res) => {
   try {
     const { id } = req.params;
-    const { followUpDate, followUpTime = "" } = req.body;
+    const { followUpDate, followUpTime } = req.body;
 
-    // Validate customer ID
     if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({
         success: false,
@@ -242,41 +354,22 @@ app.patch("/api/customers/:id/follow-up", async (req, res) => {
       });
     }
 
-    // Validate date and time types
-    if (
-      typeof followUpDate !== "string" ||
-      typeof followUpTime !== "string"
-    ) {
+    const validationError = validateFollowUp(
+      followUpDate,
+      followUpTime
+    );
+
+    if (validationError) {
       return res.status(400).json({
         success: false,
-        message: "Follow-up date and time must be strings",
+        message: validationError,
       });
     }
 
-    // Validate date format
-    if (
-      followUpDate &&
-      !/^\d{4}-\d{2}-\d{2}$/.test(followUpDate)
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid follow-up date format",
-      });
-    }
-
-    // Validate time format
-    if (
-      followUpTime &&
-      !/^([01]\d|2[0-3]):[0-5]\d$/.test(followUpTime)
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid follow-up time format",
-      });
-    }
-
-    // Find existing customer
-    const customer = await Customer.findById(id);
+    const customer = await Customer.findOne({
+      _id: id,
+      userId: req.user.id,
+    });
 
     if (!customer) {
       return res.status(404).json({
@@ -287,88 +380,67 @@ app.patch("/api/customers/:id/follow-up", async (req, res) => {
 
     const previousEventId = customer.googleCalendarEventId;
 
-    // Update follow-up details
     customer.followUpDate = followUpDate;
     customer.followUpTime = followUpTime;
     customer.followUpStatus = "pending";
     customer.completedAt = null;
 
-    // If both date and time are available, sync Calendar
-    if (followUpDate && followUpTime) {
-      if (previousEventId) {
-        try {
-          await updateCalendarEvent(
-            previousEventId,
-            customer
-          );
-        } catch (error) {
-          console.error(
-            "Google Calendar update failed:",
-            error.message
-          );
-
-          return res.status(502).json({
-            success: false,
-            message:
-              "Calendar event could not be updated. Customer follow-up was not changed.",
-          });
-        }
-      } else {
-        try {
-          const newEventId = await createCalendarEvent(customer);
-          customer.googleCalendarEventId = newEventId;
-        } catch (error) {
-          console.error(
-            "Google Calendar creation failed:",
-            error.message
-          );
-
-          return res.status(502).json({
-            success: false,
-            message:
-              "Calendar event could not be created. Customer follow-up was not changed.",
-          });
-        }
-      }
-    } else if (previousEventId) {
-      // No complete date/time: remove existing Calendar event
-      try {
-        await deleteCalendarEvent(previousEventId);
-        customer.googleCalendarEventId = "";
-      } catch (error) {
-        console.error(
-          "Google Calendar deletion failed:",
-          error.message
-        );
-
-        return res.status(502).json({
-          success: false,
-          message:
-            "Calendar event could not be deleted. Customer follow-up was not changed.",
-        });
-      }
-    }
-
-    // Save updated customer
+    // Save customer changes before attempting Calendar sync.
     await customer.save();
 
-    res.json({
+    let calendarSynced = false;
+    let calendarMessage = "Follow-up saved, but Calendar sync failed.";
+
+    try {
+      if (previousEventId) {
+        await updateCalendarEvent(
+          previousEventId,
+          customer,
+          req.user.id
+        );
+
+        calendarSynced = true;
+        calendarMessage = "Follow-up saved and Calendar event updated.";
+      } else {
+        const newEventId = await createCalendarEvent(
+          customer,
+          req.user.id
+        );
+
+        customer.googleCalendarEventId = newEventId;
+        await customer.save();
+
+        calendarSynced = true;
+        calendarMessage = "Follow-up saved and Calendar event created.";
+      }
+    } catch (calendarError) {
+      console.error(
+        "Calendar reschedule sync failed:",
+        calendarError.message
+      );
+
+      calendarMessage =
+        `Follow-up saved, but Calendar sync failed: ${calendarError.message}`;
+    }
+
+    return res.json({
       success: true,
       message: "Follow-up rescheduled successfully",
       customer: formatCustomer(customer),
-      calendarEventId: customer.googleCalendarEventId,
+      calendarSynced,
+      calendarMessage,
     });
   } catch (error) {
     console.error("Error rescheduling follow-up:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
-      message: "Failed to reschedule follow-up",
+      message: "Failed to save follow-up changes",
     });
   }
 });
 
-// Mark follow-up as completed and remove pending Calendar event
+// Mark follow-up as completed
 app.patch("/api/customers/:id/complete", async (req, res) => {
   try {
     const { id } = req.params;
@@ -380,7 +452,10 @@ app.patch("/api/customers/:id/complete", async (req, res) => {
       });
     }
 
-    const customer = await Customer.findById(id);
+    const customer = await Customer.findOne({
+      _id: id,
+      userId: req.user.id,
+    });
 
     if (!customer) {
       return res.status(404).json({
@@ -389,52 +464,59 @@ app.patch("/api/customers/:id/complete", async (req, res) => {
       });
     }
 
-    // Delete the pending Google Calendar event first
-    if (customer.googleCalendarEventId) {
-      try {
-        await deleteCalendarEvent(
-          customer.googleCalendarEventId
-        );
+    const previousEventId = customer.googleCalendarEventId;
 
-        customer.googleCalendarEventId = "";
-      } catch (calendarError) {
-        console.error(
-          "Google Calendar deletion failed:",
-          calendarError.message
-        );
-
-        return res.status(502).json({
-          success: false,
-          message:
-            "Could not remove the Google Calendar event. Follow-up was not marked completed.",
-        });
-      }
-    }
-
-    // Update customer status
     customer.followUpStatus = "completed";
     customer.completedAt = new Date();
 
+    // Save completion first.
     await customer.save();
 
-    res.json({
+    let calendarSynced = !previousEventId;
+    let calendarMessage = previousEventId
+      ? "Follow-up completed. Calendar event removal is pending."
+      : "Follow-up completed. No Calendar event was linked.";
+
+    if (previousEventId) {
+      try {
+        await deleteCalendarEvent(previousEventId, req.user.id);
+
+        customer.googleCalendarEventId = "";
+        await customer.save();
+
+        calendarSynced = true;
+        calendarMessage =
+          "Follow-up completed and Calendar event removed.";
+      } catch (calendarError) {
+        console.error(
+          "Calendar deletion after completion failed:",
+          calendarError.message
+        );
+
+        calendarMessage =
+          `Follow-up completed, but Calendar event removal failed: ${calendarError.message}`;
+      }
+    }
+
+    return res.json({
       success: true,
       message: "Follow-up marked as completed",
       customer: formatCustomer(customer),
-      calendarEventDeleted: true,
+      calendarEventDeleted: calendarSynced,
+      calendarSynced,
+      calendarMessage,
     });
   } catch (error) {
     console.error("Error completing follow-up:", error);
 
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
       message: "Failed to complete follow-up",
     });
   }
 });
 
-
-// Connect MongoDB and Start Server
+// Connect MongoDB and start server
 const startServer = async () => {
   try {
     if (!process.env.MONGO_URI) {
