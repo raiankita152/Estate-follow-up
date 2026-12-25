@@ -133,6 +133,45 @@ app.use(
 app.use(express.json());
 app.use(cookieParser());
 
+// MongoDB connection for Vercel and local development
+let dbConnectionPromise = null;
+
+async function ensureDatabaseConnection() {
+  if (mongoose.connection.readyState === 1) {
+    return;
+  }
+
+  if (!process.env.MONGO_URI) {
+    throw new Error("MONGO_URI is missing");
+  }
+
+  if (!dbConnectionPromise) {
+    dbConnectionPromise = mongoose
+      .connect(process.env.MONGO_URI)
+      .catch((error) => {
+        dbConnectionPromise = null;
+        throw error;
+      });
+  }
+
+  await dbConnectionPromise;
+}
+
+// Ensure database is connected before handling API requests
+app.use(async (req, res, next) => {
+  try {
+    await ensureDatabaseConnection();
+    next();
+  } catch (error) {
+    console.error("MongoDB connection failed:", error.message);
+
+    res.status(503).json({
+      success: false,
+      message: "Database connection failed",
+    });
+  }
+});
+
 // Authentication routes
 app.use("/api/auth", require("./routes/auth"));
 app.use("/api/auth", require("./routes/googleAuth"));
@@ -517,13 +556,10 @@ app.patch("/api/customers/:id/complete", async (req, res) => {
 });
 
 // Connect MongoDB and start server
+// Start server locally
 const startServer = async () => {
   try {
-    if (!process.env.MONGO_URI) {
-      throw new Error("MONGO_URI is missing from the .env file");
-    }
-
-    await mongoose.connect(process.env.MONGO_URI);
+    await ensureDatabaseConnection();
 
     console.log("MongoDB Atlas connected successfully!");
 
@@ -538,4 +574,10 @@ const startServer = async () => {
   }
 };
 
-startServer();
+// Export Express app for Vercel
+module.exports = app;
+
+// Start only during local development
+if (require.main === module) {
+  startServer();
+}
