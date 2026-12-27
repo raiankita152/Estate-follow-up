@@ -13,10 +13,12 @@ const TOKEN_EXPIRY = "7d";
 const COOKIE_MAX_AGE = 7 * 24 * 60 * 60 * 1000;
 
 function getCookieOptions() {
+  const isProduction = process.env.NODE_ENV === "production";
+
   return {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
+    secure: isProduction,
+    sameSite: isProduction ? "none" : "lax",
     maxAge: COOKIE_MAX_AGE,
     path: "/",
   };
@@ -196,12 +198,13 @@ router.get("/me", authMiddleware, async (req, res) => {
     const user = await User.findById(req.user.id);
 
     if (!user) {
-      res.clearCookie(COOKIE_NAME, {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax",
-        path: "/",
-      });
+     res.clearCookie(COOKIE_NAME, {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite:
+    process.env.NODE_ENV === "production" ? "none" : "lax",
+  path: "/",
+});
 
       return res.status(401).json({
         success: false,
@@ -226,11 +229,12 @@ router.get("/me", authMiddleware, async (req, res) => {
 // Employee logout
 router.post("/logout", (req, res) => {
   res.clearCookie(COOKIE_NAME, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-  });
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite:
+    process.env.NODE_ENV === "production" ? "none" : "lax",
+  path: "/",
+});
 
   return res.json({
     success: true,
