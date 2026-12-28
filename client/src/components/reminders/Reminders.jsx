@@ -3,7 +3,7 @@ import { useState } from "react";
 import { CheckCircle, CalendarDays, Clock, Pencil, Check } from "lucide-react";
 import CustomerCard from "../customers/CustomerCard";
 import EmptyMessage from "../common/EmptyMessage";
-import { formatDate } from "../../utils/date";
+import { formatDate, getTodayDate } from "../../utils/date";
 
 function ReminderItem({ customer, onReschedule, onComplete }) {
   const [isEditing, setIsEditing] = useState(false);
@@ -16,10 +16,32 @@ function ReminderItem({ customer, onReschedule, onComplete }) {
   const [isSaving, setIsSaving] = useState(false);
 
   async function handleSave() {
-    if (!followUpDate) {
-      alert("Please select a follow-up date.");
-      return;
-    }
+  const today = getTodayDate();
+
+  if (!followUpDate) {
+    alert("Please select a follow-up date.");
+    return;
+  }
+
+  if (followUpDate < today) {
+    alert("Follow-up date cannot be in the past. Please select today or a future date.");
+    return;
+  }
+
+  setIsSaving(true);
+
+  const saved = await onReschedule(
+    customer,
+    followUpDate,
+    followUpTime
+  );
+
+  setIsSaving(false);
+
+  if (saved) {
+    setIsEditing(false);
+  }
+}
 
     setIsSaving(true);
 
@@ -88,11 +110,13 @@ function ReminderItem({ customer, onReschedule, onComplete }) {
               New follow-up date
             </label>
             <input
-              type="date"
-              value={followUpDate}
-              onChange={(event) => setFollowUpDate(event.target.value)}
-              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
-            />
+  type="date"
+  value={followUpDate}
+  min={getTodayDate()}
+  onChange={(event) => setFollowUpDate(event.target.value)}
+  required
+  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+/>
           </div>
 
           <div>
