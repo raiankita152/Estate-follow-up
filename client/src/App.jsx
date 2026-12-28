@@ -1,6 +1,7 @@
+
 import API_URL from "./config/api";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import {
   House,
   Users,
@@ -17,8 +18,9 @@ import TopHeader from "./components/layout/TopHeader";
 import Navigation from "./components/layout/Navigation";
 import Settings from "./components/Settings";
 import Auth from "./components/Auth";
-import { getTodayDate } from "./utils/date";
+import Toast from "./components/common/Toast";
 
+import { getTodayDate } from "./utils/date";
 
 const navigation = [
   { id: "home", label: "Home", icon: House },
@@ -39,12 +41,29 @@ function App() {
   const [activePage, setActivePage] = useState("home");
   const [customers, setCustomers] = useState([]);
   const [isLoading, setIsLoading] = useState(false);
+
   const [authUser, setAuthUser] = useState(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+
   const [loadError, setLoadError] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState(null);
 
-  // Fetch customers using the logged-in employee's cookie.
+  const [toast, setToast] = useState(null);
+
+  // Display in-app notifications.
+  const showToast = useCallback((message, type = "info") => {
+    setToast({
+      message,
+      type,
+      id: Date.now(),
+    });
+  }, []);
+
+  const closeToast = useCallback(() => {
+    setToast(null);
+  }, []);
+
+  // Fetch customers.
   async function loadCustomers() {
     try {
       setIsLoading(true);
@@ -69,7 +88,7 @@ function App() {
     }
   }
 
-  // Check whether the employee already has a valid login session.
+  // Check existing login session.
   useEffect(() => {
     async function checkAuth() {
       try {
@@ -97,12 +116,15 @@ function App() {
     checkAuth();
   }, []);
 
-  // Called after successful login or registration.
+  // After successful login or registration.
   async function handleLogin(user) {
     setAuthUser(user);
     setActivePage("home");
     setCustomers([]);
+
     await loadCustomers();
+
+    showToast("Welcome to EstateFollow!", "success");
   }
 
   // Logout employee.
@@ -113,8 +135,10 @@ function App() {
         credentials: "include",
       });
 
+      const data = await response.json();
+
       if (!response.ok) {
-        throw new Error("Could not log out.");
+        throw new Error(data.message || "Could not log out.");
       }
 
       setAuthUser(null);
@@ -122,9 +146,14 @@ function App() {
       setSelectedCustomer(null);
       setActivePage("home");
       setLoadError("");
+      setToast(null);
     } catch (error) {
       console.error("Logout error:", error);
-      alert(error.message || "Logout failed.");
+
+      showToast(
+        error.message || "Logout failed. Please try again.",
+        "error"
+      );
     }
   }
 
@@ -147,13 +176,30 @@ function App() {
       }
 
       setCustomers((current) => [data.customer, ...current]);
-      if (customer.followUpDate && customer.followUpTime && !data.calendarEventCreated) {
-        alert(data.calendarMessage || "Customer saved, but the Google Calendar event was not created.");
+
+      showToast("Customer added successfully.", "success");
+
+      if (
+        customer.followUpDate &&
+        customer.followUpTime &&
+        !data.calendarEventCreated
+      ) {
+        showToast(
+          data.calendarMessage ||
+            "Customer saved, but Google Calendar event was not created.",
+          "warning"
+        );
       }
+
       return true;
     } catch (error) {
       console.error("Error saving customer:", error);
-      alert(error.message || "Could not save customer.");
+
+      showToast(
+        error.message || "Could not save customer.",
+        "error"
+      );
+
       return false;
     }
   }
@@ -175,29 +221,48 @@ function App() {
           headers: {
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({ followUpDate, followUpTime }),
+          body: JSON.stringify({
+            followUpDate,
+            followUpTime,
+          }),
         }
       );
 
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.message || "Could not reschedule follow-up.");
+        throw new Error(
+          data.message || "Could not reschedule follow-up."
+        );
       }
 
       setCustomers((current) =>
         current.map((item) =>
-          (item.id || item._id) === customerId ? data.customer : item
+          (item.id || item._id) === customerId
+            ? data.customer
+            : item
         )
       );
 
+      showToast("Follow-up rescheduled successfully.", "success");
+
       if (data.calendarSynced === false) {
-        alert(data.calendarMessage || "Follow-up saved, but Google Calendar did not sync.");
+        showToast(
+          data.calendarMessage ||
+            "Follow-up saved, but Google Calendar did not sync.",
+          "warning"
+        );
       }
+
       return true;
     } catch (error) {
       console.error("Rescheduling error:", error);
-      alert(error.message || "Could not reschedule follow-up.");
+
+      showToast(
+        error.message || "Could not reschedule follow-up.",
+        "error"
+      );
+
       return false;
     }
   }
@@ -218,41 +283,60 @@ function App() {
       const data = await response.json();
 
       if (!response.ok) {
-        throw new Error(data.message || "Could not complete follow-up.");
+        throw new Error(
+          data.message || "Could not complete follow-up."
+        );
       }
 
       setCustomers((current) =>
         current.map((item) =>
-          (item.id || item._id) === customerId ? data.customer : item
+          (item.id || item._id) === customerId
+            ? data.customer
+            : item
         )
       );
 
+      showToast("Follow-up marked as completed.", "success");
+
       if (data.calendarSynced === false) {
-        alert(data.calendarMessage || "Follow-up completed, but Google Calendar did not sync.");
+        showToast(
+          data.calendarMessage ||
+            "Follow-up completed, but Google Calendar did not sync.",
+          "warning"
+        );
       }
+
       return true;
     } catch (error) {
       console.error("Completion error:", error);
-      alert(error.message || "Could not mark follow-up completed.");
+
+      showToast(
+        error.message || "Could not mark follow-up completed.",
+        "error"
+      );
+
       return false;
     }
   }
 
+  // View customer details.
   function handleViewCustomer(customer) {
     setSelectedCustomer(customer);
     setActivePage("customer-details");
   }
 
+  // Return to customers.
   function handleBackToCustomers() {
     setSelectedCustomer(null);
     setActivePage("customers");
   }
 
+  // Navigate to add customer.
   function handleAddCustomer() {
     setActivePage("customers");
   }
 
-  // Show authentication check while checking the saved cookie.
+  // Check authentication.
   if (isCheckingAuth) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50">
@@ -263,7 +347,7 @@ function App() {
     );
   }
 
-  // Show Login/Register when employee is not authenticated.
+  // Show Login/Register.
   if (!authUser) {
     return <Auth onLogin={handleLogin} />;
   }
@@ -298,10 +382,17 @@ function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 pb-20 md:pb-0">
+
+      {/* In-app toast notification */}
+      <Toast toast={toast} onClose={closeToast} />
+
       <TopHeader onAddCustomer={handleAddCustomer} />
 
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 md:ml-64">
+
+        {/* Page header */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+
           <div>
             <p className="text-sm text-slate-500">
               Real Estate Customer Management
@@ -323,8 +414,10 @@ function App() {
             <LogOut className="h-4 w-4" />
             Logout
           </button>
+
         </div>
 
+        {/* Customer loading error */}
         {loadError && (
           <div className="mb-5 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
             {loadError}
@@ -338,6 +431,7 @@ function App() {
           </div>
         )}
 
+        {/* Dashboard */}
         {activePage === "home" && (
           <Dashboard
             customers={customers}
@@ -350,6 +444,7 @@ function App() {
           />
         )}
 
+        {/* Customer management */}
         {activePage === "customers" && (
           <CustomerManagement
             customers={customers}
@@ -359,6 +454,7 @@ function App() {
           />
         )}
 
+        {/* Customer details */}
         {activePage === "customer-details" && selectedCustomer && (
           <CustomerDetails
             customer={selectedCustomer}
@@ -366,6 +462,7 @@ function App() {
           />
         )}
 
+        {/* Reminders */}
         {activePage === "reminders" && (
           <Reminders
             todayCustomers={todayCustomers}
@@ -378,7 +475,9 @@ function App() {
           />
         )}
 
+        {/* Settings */}
         {activePage === "settings" && <Settings />}
+
       </main>
 
       <Navigation
@@ -386,6 +485,7 @@ function App() {
         activePage={activePage}
         onNavigate={setActivePage}
       />
+
     </div>
   );
 }
