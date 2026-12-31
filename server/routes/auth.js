@@ -256,34 +256,250 @@ router.post("/forgot-password", async (req, res) => {
       `${frontendUrl.replace(/\/$/, "")}/reset-password/${resetToken}`;
 
     try {
-      await transporter.sendMail({
-        from: `"EstateFollow" <${process.env.EMAIL_USER}>`,
-        to: user.email,
-        subject: "Reset Your EstateFollow Password",
-        text: `You requested a password reset for your EstateFollow account.
+     
+await transporter.sendMail({
+  from: `"EstateFollow" <${process.env.EMAIL_USER}>`,
+  to: user.email,
+  subject: "Reset Your EstateFollow Account Password",
 
-Open this link to create a new password:
+  // Plain-text version for email clients
+  text: `
+Hello,
+
+We received a request to reset the password associated with your EstateFollow account.
+
+Use the link below to create a new password:
+
 ${resetLink}
 
-This link expires in 15 minutes and can only be used once.
+This password reset link expires in 15 minutes and can only be used once.
 
-If you did not request this, you can ignore this email.`,
-        html: `
-          <div style="font-family: Arial, sans-serif; max-width: 550px; margin: auto;">
-            <h2>Reset Your EstateFollow Password</h2>
-            <p>We received a request to reset your EstateFollow account password.</p>
-            <p>Click the button below to create a new password:</p>
-            <a href="${resetLink}"
-              style="display: inline-block; padding: 12px 22px;
-              background: #153E17; color: white;
-              text-decoration: none; border-radius: 6px;">
-              Reset Password
-            </a>
-            <p>This link expires in <strong>15 minutes</strong>.</p>
-            <p>If you did not request this, you can safely ignore this email.</p>
-          </div>
-        `,
-      });
+If you did not request this password reset, you can safely ignore this email. Your current password will remain unchanged.
+
+Regards,
+Team EstateFollow
+`,
+
+  // Professional HTML email
+  html: `
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reset Your EstateFollow Password</title>
+</head>
+
+<body style="
+  margin: 0;
+  padding: 0;
+  background-color: #f4f6f4;
+  font-family: Arial, Helvetica, sans-serif;
+">
+
+  <!-- Email Container -->
+  <table width="100%" cellpadding="0" cellspacing="0"
+    style="background-color: #f4f6f4; padding: 35px 12px;">
+
+    <tr>
+      <td align="center">
+
+        <table width="100%" cellpadding="0" cellspacing="0"
+          style="
+            max-width: 550px;
+            background-color: #ffffff;
+            border-radius: 10px;
+            overflow: hidden;
+            border: 1px solid #e5e7eb;
+          ">
+
+          <!-- Header -->
+          <tr>
+            <td align="center"
+              style="
+                background-color: #153E17;
+                padding: 28px 20px;
+              ">
+
+              <h1 style="
+                color: #ffffff;
+                font-size: 25px;
+                margin: 0;
+                letter-spacing: 0.5px;
+              ">
+                EstateFollow
+              </h1>
+
+              <p style="
+                color: #dce8dc;
+                font-size: 11px;
+                letter-spacing: 1.5px;
+                margin: 8px 0 0;
+              ">
+                REAL ESTATE CUSTOMER MANAGEMENT
+              </p>
+
+            </td>
+          </tr>
+
+          <!-- Main Content -->
+          <tr>
+            <td style="padding: 35px 30px;">
+
+              <h2 style="
+                color: #1f2937;
+                font-size: 23px;
+                margin: 0 0 20px;
+              ">
+                Reset your password
+              </h2>
+
+              <p style="
+                color: #4b5563;
+                font-size: 15px;
+                line-height: 1.7;
+              ">
+                Hello,
+              </p>
+
+              <p style="
+                color: #4b5563;
+                font-size: 15px;
+                line-height: 1.7;
+              ">
+                We received a request to reset the password
+                associated with your EstateFollow account.
+              </p>
+
+              <p style="
+                color: #4b5563;
+                font-size: 15px;
+                line-height: 1.7;
+              ">
+                Click the button below to create a new password:
+              </p>
+
+              <!-- Reset Button -->
+              <table cellpadding="0" cellspacing="0"
+                align="center"
+                style="margin: 28px auto;">
+
+                <tr>
+                  <td align="center"
+                    bgcolor="#153E17"
+                    style="border-radius: 6px;">
+
+                    <a href="${resetLink}"
+                      target="_blank"
+                      style="
+                        display: inline-block;
+                        padding: 15px 30px;
+                        color: #ffffff;
+                        text-decoration: none;
+                        font-size: 15px;
+                        font-weight: bold;
+                        border-radius: 6px;
+                      ">
+                      Reset Password
+                    </a>
+
+                  </td>
+                </tr>
+
+              </table>
+
+              <!-- Expiry Notice -->
+              <table width="100%" cellpadding="0" cellspacing="0"
+                style="
+                  background-color: #f0f5f0;
+                  border-left: 4px solid #153E17;
+                  margin: 25px 0;
+                ">
+
+                <tr>
+                  <td style="padding: 15px;">
+
+                    <p style="
+                      color: #374151;
+                      font-size: 13px;
+                      line-height: 1.6;
+                      margin: 0;
+                    ">
+                      <strong>Security notice:</strong>
+                      This link expires in 15 minutes and
+                      can only be used once.
+                    </p>
+
+                  </td>
+                </tr>
+
+              </table>
+
+              <p style="
+                color: #6b7280;
+                font-size: 13px;
+                line-height: 1.7;
+              ">
+                If you did not request a password reset,
+                you can safely ignore this email.
+                Your current password will remain unchanged.
+              </p>
+
+              <p style="
+                color: #4b5563;
+                font-size: 14px;
+                line-height: 1.6;
+                margin-top: 28px;
+              ">
+                Regards,<br>
+                <strong>Team EstateFollow</strong>
+              </p>
+
+            </td>
+          </tr>
+
+          <!-- Footer -->
+          <tr>
+            <td align="center"
+              style="
+                background-color: #f8faf8;
+                padding: 20px;
+                border-top: 1px solid #e5e7eb;
+              ">
+
+              <p style="
+                color: #9ca3af;
+                font-size: 11px;
+                line-height: 1.6;
+                margin: 0;
+              ">
+                This is an automated security email.
+                Please do not reply to this message.
+              </p>
+
+              <p style="
+                color: #9ca3af;
+                font-size: 11px;
+                margin: 8px 0 0;
+              ">
+                © ${new Date().getFullYear()} EstateFollow
+              </p>
+
+            </td>
+          </tr>
+
+        </table>
+
+      </td>
+    </tr>
+
+  </table>
+
+</body>
+</html>
+`
+});
+
     } catch (emailError) {
       // Invalidate token if email delivery fails
       user.resetPasswordToken = undefined;
