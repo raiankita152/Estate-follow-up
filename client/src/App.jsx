@@ -18,6 +18,7 @@ import TopHeader from "./components/layout/TopHeader";
 import Navigation from "./components/layout/Navigation";
 import Settings from "./components/Settings";
 import Auth from "./components/Auth";
+import ResetPassword from "./components/ResetPassword";
 import Toast from "./components/common/Toast";
 
 import { getTodayDate } from "./utils/date";
@@ -345,6 +346,14 @@ function App() {
         </p>
       </div>
     );
+  }
+
+  // Show Reset Password page when reset link is opened.
+  const isResetPasswordPage =
+    window.location.pathname.startsWith("/reset-password/");
+
+  if (isResetPasswordPage) {
+    return <ResetPassword />;
   }
 
   // Show Login/Register.
