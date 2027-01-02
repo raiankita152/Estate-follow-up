@@ -31,7 +31,10 @@ export default function CustomerDetails({ customer, onBack }) {
   let followUpStatus = "Not scheduled";
   let statusClasses = "bg-slate-100 text-slate-600";
 
-  if (followUpDate) {
+   if (customer.followUpStatus === "completed") {
+    followUpStatus = "Completed";
+    statusClasses = "bg-green-50 text-green-700";
+  } else if (followUpDate) {
     if (followUpDate < today) {
       followUpStatus = "Overdue";
       statusClasses = "bg-red-50 text-red-700";
