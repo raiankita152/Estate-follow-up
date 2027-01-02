@@ -555,6 +555,104 @@ app.patch("/api/customers/:id/complete", async (req, res) => {
   }
 });
 
+// Edit customer details
+app.put("/api/customers/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { name, phone, propertyType, location, notes = "" } = req.body;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ success: false, message: "Invalid customer ID" });
+    }
+
+    if (typeof name !== "string" || !name.trim()) {
+      return res.status(400).json({ success: false, message: "Customer name is required" });
+    }
+
+    if (typeof phone !== "string" || !/^[6-9]\d{9}$/.test(phone.trim())) {
+      return res.status(400).json({ success: false, message: "Please enter a valid 10-digit Indian mobile number" });
+    }
+
+    if (!ALLOWED_PROPERTY_TYPES.includes(propertyType)) {
+      return res.status(400).json({ success: false, message: "Please select a valid property type" });
+    }
+
+    if (typeof location !== "string" || !location.trim()) {
+      return res.status(400).json({ success: false, message: "Customer location is required" });
+    }
+
+    if (typeof notes !== "string") {
+      return res.status(400).json({ success: false, message: "Notes must be text" });
+    }
+
+    const customer = await Customer.findOne({ _id: id, userId: req.user.id });
+
+    if (!customer) {
+      return res.status(404).json({ success: false, message: "Customer not found" });
+    }
+
+    customer.set({
+      name: name.trim(),
+      phone: phone.trim(),
+      propertyType,
+      location: location.trim(),
+      notes: notes.trim(),
+    });
+    await customer.save();
+
+    let calendarSynced = true;
+
+    if (customer.googleCalendarEventId) {
+      try {
+        await updateCalendarEvent(customer.googleCalendarEventId, customer, req.user.id);
+      } catch (calendarError) {
+        calendarSynced = false;
+        console.error("Calendar update after edit failed:", calendarError.message);
+      }
+    }
+
+    return res.json({ success: true, customer: formatCustomer(customer), calendarSynced });
+  } catch (error) {
+    console.error("Error updating customer:", error);
+    return res.status(500).json({ success: false, message: "Failed to update customer" });
+  }
+});
+
+// Delete customer
+app.delete("/api/customers/:id", async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    if (!mongoose.isValidObjectId(id)) {
+      return res.status(400).json({ success: false, message: "Invalid customer ID" });
+    }
+
+    const customer = await Customer.findOne({ _id: id, userId: req.user.id });
+
+    if (!customer) {
+      return res.status(404).json({ success: false, message: "Customer not found" });
+    }
+
+    let calendarSynced = true;
+
+    if (customer.googleCalendarEventId) {
+      try {
+        await deleteCalendarEvent(customer.googleCalendarEventId, req.user.id);
+      } catch (calendarError) {
+        calendarSynced = false;
+        console.error("Calendar removal before delete failed:", calendarError.message);
+      }
+    }
+
+    await customer.deleteOne();
+
+    return res.json({ success: true, calendarSynced });
+  } catch (error) {
+    console.error("Error deleting customer:", error);
+    return res.status(500).json({ success: false, message: "Failed to delete customer" });
+  }
+});
+
 // Connect MongoDB and start server
 // Start server locally
 const startServer = async () => {
