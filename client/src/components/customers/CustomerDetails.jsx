@@ -17,15 +17,15 @@ function DetailItem({ icon: Icon, label, value }) {
       </div>
       <div className="min-w-0">
         <p className="text-xs font-medium text-slate-500">{label}</p>
-        <p className="mt-1 break-words text-sm font-semibold text-slate-800">
-          {value}
+        <p className="mt-1 wrap-break-word text-sm font-semibold text-slate-800">          {value}
         </p>
       </div>
     </div>
   );
 }
 
-export default function CustomerDetails({ customer, onBack, onUpdate, onDelete }) {  const today = getTodayDate();
+export default function CustomerDetails({ customer, onBack, onUpdate, onDelete }) {  
+  const today = getTodayDate();
   const followUpDate = customer.followUpDate;
 
   let followUpStatus = "Not scheduled";
@@ -138,7 +138,7 @@ export default function CustomerDetails({ customer, onBack, onUpdate, onDelete }
           ) : null}
         </div>
       </div>
-      
+
       <CustomerActions customer={customer} onUpdate={onUpdate} onDelete={onDelete} />
       
       {customer.phone && (
