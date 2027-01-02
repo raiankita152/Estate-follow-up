@@ -320,6 +320,70 @@ function App() {
     }
   }
 
+    // Edit customer details.
+  async function handleUpdateCustomer(customer, changes) {
+    try {
+      const id = customer.id || customer._id;
+      const response = await fetch(`${API_URL}/customers/${id}`, {
+        method: "PUT",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(changes),
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Could not update customer.");
+      }
+
+      setCustomers((current) =>
+        current.map((item) => ((item.id || item._id) === id ? data.customer : item))
+      );
+      setSelectedCustomer(data.customer);
+
+      if (data.calendarSynced) {
+        showToast("Customer updated.", "success");
+      } else {
+        showToast("Customer updated, but Google Calendar did not sync.", "warning");
+      }
+
+      return true;
+    } catch (error) {
+      showToast(error.message || "Could not update customer.", "error");
+      return false;
+    }
+  }
+
+  // Delete customer.
+  async function handleDeleteCustomer(customer) {
+    try {
+      const id = customer.id || customer._id;
+      const response = await fetch(`${API_URL}/customers/${id}`, {
+        method: "DELETE",
+        credentials: "include",
+      });
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data.message || "Could not delete customer.");
+      }
+
+      setCustomers((current) => current.filter((item) => (item.id || item._id) !== id));
+      handleBackToCustomers();
+
+      if (data.calendarSynced) {
+        showToast("Customer deleted.", "success");
+      } else {
+        showToast("Customer deleted, but remove the Google Calendar event by hand.", "warning");
+      }
+
+      return true;
+    } catch (error) {
+      showToast(error.message || "Could not delete customer.", "error");
+      return false;
+    }
+  }
+
   // View customer details.
   function handleViewCustomer(customer) {
     setSelectedCustomer(customer);
@@ -470,6 +534,8 @@ function App() {
           <CustomerDetails
             customer={selectedCustomer}
             onBack={handleBackToCustomers}
+            onUpdate={handleUpdateCustomer}
+            onDelete={handleDeleteCustomer}
           />
         )}
 

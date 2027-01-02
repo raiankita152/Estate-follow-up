@@ -7,6 +7,7 @@ import {
   Phone,
 } from "lucide-react";
 import { getTodayDate, formatDate } from "../../utils/date";
+import CustomerActions from "./CustomerActions";
 
 function DetailItem({ icon: Icon, label, value }) {
   return (
@@ -24,8 +25,7 @@ function DetailItem({ icon: Icon, label, value }) {
   );
 }
 
-export default function CustomerDetails({ customer, onBack }) {
-  const today = getTodayDate();
+export default function CustomerDetails({ customer, onBack, onUpdate, onDelete }) {  const today = getTodayDate();
   const followUpDate = customer.followUpDate;
 
   let followUpStatus = "Not scheduled";
@@ -138,7 +138,9 @@ export default function CustomerDetails({ customer, onBack }) {
           ) : null}
         </div>
       </div>
-
+      
+      <CustomerActions customer={customer} onUpdate={onUpdate} onDelete={onDelete} />
+      
       {customer.phone && (
         <a
           href={`tel:${String(customer.phone).replace(/[^\d+]/g, "")}`}
