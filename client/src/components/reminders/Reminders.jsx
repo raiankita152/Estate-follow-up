@@ -270,6 +270,70 @@ function ReminderItem({ customer, onReschedule, onComplete }) {
     </div>
   );
 }
+// Schedule the next call for a completed customer
+function NextFollowUp({ customer, onReschedule }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [date, setDate] = useState("");
+  const [time, setTime] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    setIsSaving(true);
+    const saved = await onReschedule(customer, date, time);
+    // On success the customer leaves the completed list.
+    if (!saved) setIsSaving(false);
+  }
+
+  if (!isOpen) {
+    return (
+      <button
+        type="button"
+        onClick={() => setIsOpen(true)}
+        className="mt-3 w-full rounded-lg border border-blue-200 bg-white px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50"
+      >
+        Schedule next follow-up
+      </button>
+    );
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="mt-3 space-y-2">
+      <input
+        type="date"
+        value={date}
+        min={getTodayDate()}
+        onChange={(event) => setDate(event.target.value)}
+        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+        required
+      />
+      <input
+        type="time"
+        value={time}
+        onChange={(event) => setTime(event.target.value)}
+        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+        required
+      />
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          disabled={isSaving}
+          className="flex-1 rounded-lg bg-blue-700 px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
+        >
+          {isSaving ? "Saving..." : "Save follow-up"}
+        </button>
+        <button
+          type="button"
+          disabled={isSaving}
+          onClick={() => setIsOpen(false)}
+          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
 
 // Reminder section
 function ReminderSection({
@@ -380,6 +444,7 @@ export default function Reminders({
                 <p className="mt-1 text-xs text-slate-500">
                   Follow-up date: {formatDate(customer.followUpDate)}
                 </p>
+                 <NextFollowUp customer={customer} onReschedule={onReschedule} />
               </div>
             ))}
           </div>
