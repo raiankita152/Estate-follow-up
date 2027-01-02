@@ -125,7 +125,9 @@ export default function CustomerManagement({
                 <option value="All">All Property Types</option>
                 <option value="Residential">Residential</option>
                 <option value="Commercial">Commercial</option>
-                <option value="Plot">Plot</option>
+                <option value="Plot Freehold">Plot Freehold</option>
+                <option value="Plot Authority">Plot Authority</option>
+                <option value="Studio Apartment">Studio Apartment</option>
               </select>
 
               <select
