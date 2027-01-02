@@ -367,8 +367,10 @@ function App() {
     (customer) => customer.followUpStatus === "completed"
   );
 
-  const todayCustomers = customers.filter(
-    (customer) => customer.followUpDate === today
+   const todayCustomers = customers.filter(
+    (customer) =>
+      customer.followUpDate === today &&
+      customer.followUpStatus !== "completed"
   );
 
   const overdueCustomers = customers.filter(
